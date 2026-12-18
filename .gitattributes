@@ -1,0 +1,5 @@
+*.cur binary
+*.ani binary
+*.png binary
+*.gif binary
+*.inf text eol=crlf
