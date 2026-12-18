@@ -2,7 +2,7 @@
 
     python build.py
 
-Writes dist/Silk/ (cursor files + install.inf) and docs/preview.png.
+Writes dist/Silk/ (cursor files + install.inf) and the README images in docs/.
 Needs: pip install pillow resvg-py
 """
 
@@ -12,17 +12,18 @@ import sys
 from pathlib import Path
 
 import resvg_py
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))
 from design import CURSORS, GRID, to_svg  # noqa: E402
 from curfile import ani_bytes, cur_bytes  # noqa: E402
+import showcase  # noqa: E402
 
 ROOT = Path(__file__).parent
 DIST = ROOT / "dist" / "Silk"
 DOCS = ROOT / "docs"
 SCHEME = "Silk"
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 
 # Order of the 17 roles in a Windows cursor scheme string.
 SCHEME_ORDER = ["Arrow", "Help", "AppStarting", "Wait", "Crosshair", "IBeam",
@@ -108,53 +109,8 @@ def write_inf():
     lines += ["", "[Strings]", f'CUR_DIR     = "Cursors\\{SCHEME}"',
               f'SCHEME_NAME = "{SCHEME}"']
     lines += [f'{by_role[r].key:<11} = "{file_name(by_role[r])}"' for r in SCHEME_ORDER]
-    (DIST / "install.inf").write_text("\r\n".join(lines) + "\r\n", encoding="utf-8")
-
-
-def font(size):
-    for f in ("C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/arial.ttf"):
-        try:
-            return ImageFont.truetype(f, size)
-        except OSError:
-            pass
-    return ImageFont.load_default()
-
-
-def preview(path, scale=2, cols=6):
-    """Grid of all cursors at real size x scale, on a light and a dark strip."""
-    cell_w, cell_h = 180, 132
-    rows = -(-len(CURSORS) // cols)
-    W, H = cols * cell_w, rows * cell_h * 2
-    sheet = Image.new("RGBA", (W, H), "#ffffff")
-    d = ImageDraw.Draw(sheet)
-    d.rectangle([0, rows * cell_h, W, H], fill="#1c1c1e")
-    f = font(13)
-    px = 32 * scale
-    for band, (bg, fg) in enumerate((("#ffffff", "#6e6e73"), ("#1c1c1e", "#a1a1a6"))):
-        for i, c in enumerate(CURSORS):
-            x = (i % cols) * cell_w
-            y = band * rows * cell_h + (i // cols) * cell_h
-            img = render(c, 4 if c.animated else 0, px)
-            sheet.alpha_composite(img, (x + (cell_w - px) // 2, y + 18))
-            tw = d.textlength(c.label, font=f)
-            if tw > cell_w - 8:
-                label = c.label.replace("Redimensionnement", "Redim.")
-                tw = d.textlength(label, font=f)
-            else:
-                label = c.label
-            d.text((x + (cell_w - tw) / 2, y + 18 + px + 12), label, fill=fg, font=f)
-    sheet.convert("RGB").save(path)
-
-
-def spinner_gif(path, size=64):
-    busy = next(c for c in CURSORS if c.key == "busy")
-    frames = []
-    for f in range(busy.frames):
-        bg = Image.new("RGBA", (size + 16, size + 16), "#ffffff")
-        bg.alpha_composite(render(busy, f, size), (8, 8))
-        frames.append(bg.convert("RGB"))
-    frames[0].save(path, save_all=True, append_images=frames[1:],
-                   duration=round(busy.jiffies * 1000 / 60), loop=0)
+    # bytes, not write_text: on Windows write_text would turn \r\n into \r\r\n
+    (DIST / "install.inf").write_bytes(("\r\n".join(lines) + "\r\n").encode("ascii"))
 
 
 def main():
@@ -164,8 +120,7 @@ def main():
         n = build_cursor(c)
         print(f"{file_name(c):<16} {n / 1024:7.1f} KB")
     write_inf()
-    preview(DOCS / "preview.png")
-    spinner_gif(DOCS / "busy.gif")
+    showcase.make_all(render, DOCS)
     print("done ->", DIST)
 
 
